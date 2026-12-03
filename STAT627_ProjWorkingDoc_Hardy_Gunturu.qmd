@@ -6,4 +6,41 @@ editor: visual
 
 ## Regression
 
+### exploratory analysis
+
+```{r}
+library(tidyverse)
+
+toxic <- read.csv("toxic.csv")
+
+ggplot(data = toxic, mapping = aes(x = toxicity)) +
+  geom_histogram()
+
+ggplot(data = toxic, mapping = aes(x = female)) +
+  geom_histogram()
+
+print(sum(toxic$female == 0, na.rm = TRUE))
+print(sum(toxic$male == 0, na.rm = TRUE))
+
+nogender <- toxic %>%
+  filter(female == 0 | male == 0)
+
+ggplot(data = nogender, mapping = aes(x = toxicity)) +
+  geom_histogram()
+
+gender <- toxic %>%
+  filter(female != 0 | male != 0)
+
+ggplot(data = gender, mapping = aes(x = toxicity)) +
+  geom_histogram()
+
+mean(toxic$toxicity)
+mean(nogender$toxicity)
+mean(gender$toxicity) #mean toxicity increases when we only include messages that talk about gender
+
+
+```
+
+### tests of significance
+
 ## Classification
