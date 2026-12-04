@@ -43,4 +43,25 @@ mean(gender$toxicity) #mean toxicity increases when we only include messages tha
 
 ### tests of significance
 
+```{r}
+set.seed(42)
+shapiro.test(sample(toxic$toxicity, 5000))
+
+#test significance of female != 0
+
+wilcox.test(toxicity ~ (female > 0), data = toxic)
+
+#test significance of male != 0
+wilcox.test(toxicity ~ (male > 0), data = toxic)
+
+##both are significant, used wilcox test because there are enough observations
+```
+
+```{r}
+#correlation
+
+corrr::correlate(toxic, quiet = TRUE) |> 
+  ggplot2::autoplot()
+```
+
 ## Classification
