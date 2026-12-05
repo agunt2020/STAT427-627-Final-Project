@@ -136,6 +136,11 @@ library(randomForest)
 set.seed(123)
 toxic.rf <- randomForest(toxicity ~  male + female + transgender + heterosexual + homosexual_gay_or_lesbian + bisexual, data = train, importance = TRUE)
 toxic.rf
+
+#MSE
+Yhat <- predict(toxic.rf, newdata = test)
+
+mean((Yhat - test$toxicity)^2)
 ```
 
 ## Classification
