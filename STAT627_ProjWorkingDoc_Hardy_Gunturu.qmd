@@ -12,7 +12,8 @@ editor: visual
 library(tidyverse)
 
 toxic <- read.csv("toxic.csv") %>%
-  select(-X)
+  select(-X) %>%
+  rename(homosexual = homosexual_gay_or_lesbian)
 
 ggplot(data = toxic, mapping = aes(x = toxicity)) +
   geom_histogram()
@@ -46,6 +47,61 @@ ggplot(data = toxic, mapping = aes(x = toxicity, y = female)) +
   geom_point()
 ```
 
+```{r}
+
+# 1. Toxicity
+ggplot(toxic, aes(x = toxicity)) +
+  geom_histogram(bins = 20, fill = "steelblue", color = "white") +
+  labs(title = "Distribution of Toxicity", x = "Toxicity Score", y = "Count") +
+  theme_minimal()
+
+# 2. Male
+ggplot(toxic, aes(x = male)) +
+  geom_histogram(bins = 20, fill = "steelblue", color = "white") +
+  labs(title = "Distribution of Male Mentions", x = "Male Score", y = "Count") +
+  theme_minimal()
+
+# 3. Female
+ggplot(toxic, aes(x = female)) +
+  geom_histogram(bins = 20, fill = "steelblue", color = "white") +
+  labs(title = "Distribution of Female Mentions", x = "Female Score", y = "Count") +
+  theme_minimal()
+
+# 4. Transgender
+ggplot(toxic, aes(x = transgender)) +
+  geom_histogram(bins = 20, fill = "steelblue", color = "white") +
+  labs(title = "Distribution of Transgender Mentions", x = "Transgender Score", y = "Count") +
+  theme_minimal()
+
+# 5. Heterosexual
+ggplot(toxic, aes(x = heterosexual)) +
+  geom_histogram(bins = 20, fill = "steelblue", color = "white") +
+  labs(title = "Distribution of Heterosexual Mentions", x = "Heterosexual Score", y = "Count") +
+  theme_minimal()
+
+# 6. Homosexual
+ggplot(toxic, aes(x = homosexual)) +
+  geom_histogram(bins = 20, fill = "steelblue", color = "white") +
+  labs(title = "Distribution of Homosexual Mentions", x = "Homosexual Score", y = "Count") +
+  theme_minimal()
+
+# 7. Bisexual
+ggplot(toxic, aes(x = bisexual)) +
+  geom_histogram(bins = 20, fill = "steelblue", color = "white") +
+  labs(title = "Distribution of Bisexual Mentions", x = "Bisexual Score", y = "Count") +
+  theme_minimal()
+
+
+variables <- c("male", "female", "transgender", "heterosexual", "homosexual", "bisexual")
+nonzero <- c()
+
+for (i in variables) {
+  nonzero[i] <- sum(ifelse(toxic[[i]] != 0, 1, 0), na.rm = TRUE)
+}
+
+print(nonzero)
+```
+
 for every toxicity score, there is a percentage that is female or male. it forms a square shape with a grid in the middle
 
 ### tests of significance
@@ -62,6 +118,35 @@ wilcox.test(toxicity ~ (female > 0), data = toxic)
 wilcox.test(toxicity ~ (male > 0), data = toxic)
 
 ##both are significant, used wilcox test because there are enough observations
+```
+
+### Plot the means of each variable
+
+```{r}
+library(tidyverse)
+
+# Compute mean toxicity when each demographic group is mentioned (> 0) vs. overall baseline
+group_means <- toxic %>%
+  summarise(
+    Overall_Baseline = mean(toxicity, na.rm = TRUE),
+    Male = mean(toxicity[male > 0], na.rm = TRUE),
+    Female = mean(toxicity[female > 0], na.rm = TRUE),
+    Transgender = mean(toxicity[transgender > 0], na.rm = TRUE),
+    Heterosexual = mean(toxicity[heterosexual > 0], na.rm = TRUE),
+    Homosexual = mean(toxicity[homosexual > 0], na.rm = TRUE),
+    Bisexual = mean(toxicity[bisexual > 0], na.rm = TRUE)
+  ) %>%
+  pivot_longer(everything(), names_to = "Group", values_to = "Mean_Toxicity")
+
+ggplot(group_means, aes(x = reorder(Group, Mean_Toxicity), y = Mean_Toxicity, fill = Group == "Overall_Baseline")) +
+  geom_col(show.legend = FALSE) +
+  coord_flip() +
+  scale_fill_manual(values = c("darkslategray", "gray60")) +
+  labs(title = "Average Toxicity by Mentioned Gender / Sexuality Group",
+       x = NULL,
+       y = "Mean Toxicity Score") +
+  theme_minimal()
+
 ```
 
 ```{r}
@@ -84,7 +169,7 @@ test <- toxic[-Z, ]
 ### Linear regression and test for multicollinearity
 
 ```{r}
-toxic.lm <- lm(toxicity ~ male + female + transgender + heterosexual + homosexual_gay_or_lesbian + bisexual,
+toxic.lm <- lm(toxicity ~ male + female + transgender + heterosexual + homosexual + bisexual,
                data = train)
 summary(toxic.lm)
 
@@ -100,12 +185,6 @@ sqrt(mean((test$toxicity - lm_predict)^2))
 
 RMSE = standard deviation; weak predictive power. No multicollinearity
 
-#### Plot test toxicity against predicted toxicity
-
-```{r}
-
-```
-
 ### Polynomial regression
 
 ```{r}
@@ -115,7 +194,7 @@ test_mse <- numeric(length(p))
 for (i in p) {
   fit <- lm(
     toxicity ~ poly(male, i) + poly(female, i) +
-      transgender + heterosexual + homosexual_gay_or_lesbian + bisexual,
+      transgender + heterosexual + homosexual + bisexual,
     data = train
   )
   
@@ -129,18 +208,42 @@ test_mse[which.min(test_mse)]
 
 ```
 
+### Plot the polynomial degree prediction MSE
+
+```{r}
+poly_df <- data.frame(Degree = p, Test_MSE = test_mse)
+
+ggplot(poly_df, aes(x = Degree, y = Test_MSE)) +
+  geom_line(color = "steelblue", linewidth = 1) +
+  geom_point(size = 3) +
+  geom_point(data = poly_df[which.min(poly_df$Test_MSE), ], color = "firebrick", size = 4) +
+  scale_x_continuous(breaks = 1:10) +
+  labs(title = "Test MSE Across Polynomial Degrees (1–10)",
+       subtitle = "Red point marks minimum Test MSE at degree 6",
+       x = "Polynomial Degree",
+       y = "Test MSE") +
+  theme_minimal()
+
+```
+
 ### Random Forest
 
 ```{r}
 library(randomForest)
 set.seed(123)
-toxic.rf <- randomForest(toxicity ~  male + female + transgender + heterosexual + homosexual_gay_or_lesbian + bisexual, data = train, importance = TRUE)
+toxic.rf <- randomForest(toxicity ~  male + female + transgender + heterosexual + homosexual + bisexual, data = train, importance = TRUE)
 toxic.rf
 
 #MSE
 Yhat <- predict(toxic.rf, newdata = test)
 
 mean((Yhat - test$toxicity)^2)
+```
+
+### Plot variable importance
+
+```{r}
+varImpPlot(toxic.rf, main = "Random Forest Variable Importance")
 ```
 
 ## Classification
