@@ -11,7 +11,8 @@ editor: visual
 ```{r}
 library(tidyverse)
 
-toxic <- read.csv("toxic.csv")
+toxic <- read.csv("toxic.csv") %>%
+  select(-X)
 
 ggplot(data = toxic, mapping = aes(x = toxicity)) +
   geom_histogram()
@@ -38,13 +39,19 @@ mean(toxic$toxicity)
 mean(nogender$toxicity)
 mean(gender$toxicity) #mean toxicity increases when we only include messages that talk about gender
 
+ggplot(data = toxic, mapping = aes(x = toxicity, y = male)) +
+  geom_point()
 
+ggplot(data = toxic, mapping = aes(x = toxicity, y = female)) +
+  geom_point()
 ```
+
+for every toxicity score, there is a percentage that is female or male. it forms a square shape with a grid in the middle
 
 ### tests of significance
 
 ```{r}
-set.seed(42)
+set.seed(123)
 shapiro.test(sample(toxic$toxicity, 5000))
 
 #test significance of female != 0
@@ -62,6 +69,73 @@ wilcox.test(toxicity ~ (male > 0), data = toxic)
 
 corrr::correlate(toxic, quiet = TRUE) |> 
   ggplot2::autoplot()
+```
+
+### Training/testing set
+
+```{r}
+set.seed(123)
+n <- nrow(toxic)
+Z <- sample(n, .5*n)
+train <- toxic[Z, ]
+test <- toxic[-Z, ]
+```
+
+### Linear regression and test for multicollinearity
+
+```{r}
+toxic.lm <- lm(toxicity ~ male + female + transgender + heterosexual + homosexual_gay_or_lesbian + bisexual,
+               data = train)
+summary(toxic.lm)
+
+car:::vif(toxic.lm)
+
+lm_predict <- predict(toxic.lm, test)
+
+mean((test$toxicity - lm_predict)^2)
+
+psych::describe(toxic$toxicity)
+sqrt(mean((test$toxicity - lm_predict)^2))
+```
+
+RMSE = standard deviation; weak predictive power. No multicollinearity
+
+#### Plot test toxicity against predicted toxicity
+
+```{r}
+
+```
+
+### Polynomial regression
+
+```{r}
+p <- 1:10
+test_mse <- numeric(length(p))
+
+for (i in p) {
+  fit <- lm(
+    toxicity ~ poly(male, i) + poly(female, i) +
+      transgender + heterosexual + homosexual_gay_or_lesbian + bisexual,
+    data = train
+  )
+  
+  preds <- predict(fit, newdata = test)
+  test_mse[i] <- mean((test$toxicity - preds)^2)
+}
+
+which.min(test_mse)
+test_mse[which.min(test_mse)]
+
+
+```
+
+### Random Forest
+
+```{r}
+library(randomForest)
+set.seed(123)
+toxic.rf <- randomForest(toxicity ~  male + female + transgender + heterosexual + homosexual_gay_or_lesbian + bisexual, data = train, importance = TRUE)
+toxic.rf
 ```
 
 ## Classification
