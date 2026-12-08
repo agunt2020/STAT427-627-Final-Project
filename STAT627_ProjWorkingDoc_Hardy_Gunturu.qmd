@@ -161,7 +161,7 @@ corrr::correlate(toxic, quiet = TRUE) |>
 ```{r}
 set.seed(123)
 n <- nrow(toxic)
-Z <- sample(n, .5*n)
+Z <- sample(n, .8*n)
 train <- toxic[Z, ]
 test <- toxic[-Z, ]
 ```
@@ -208,6 +208,27 @@ test_mse[which.min(test_mse)]
 
 ```
 
+```{r}
+library(boot)
+
+set.seed(123)
+p <- 1:10
+cv_mse <- numeric(length(p))
+
+for (i in p) {
+  fit <- glm(
+    toxicity ~ poly(male, i) + poly(female, i) +
+      transgender + heterosexual + homosexual + bisexual,
+    data = train 
+  )
+  
+  cv_mse[i] <- cv.glm(train, fit, K = 10)$delta[1]
+}
+
+which.min(cv_mse)
+cv_mse[which.min(cv_mse)]
+```
+
 ### Plot the polynomial degree prediction MSE
 
 ```{r}
@@ -219,11 +240,26 @@ ggplot(poly_df, aes(x = Degree, y = Test_MSE)) +
   geom_point(data = poly_df[which.min(poly_df$Test_MSE), ], color = "firebrick", size = 4) +
   scale_x_continuous(breaks = 1:10) +
   labs(title = "Test MSE Across Polynomial Degrees (1–10)",
-       subtitle = "Red point marks minimum Test MSE at degree 6",
+       subtitle = "Red point marks minimum Test MSE at degree 3",
        x = "Polynomial Degree",
        y = "Test MSE") +
   theme_minimal()
+```
 
+```{r}
+#cv MSE
+cv.poly_df <- data.frame(Degree = p, CV_MSE = cv_mse)
+
+ggplot(cv.poly_df, aes(x = Degree, y = CV_MSE)) +
+  geom_line(color = "steelblue", linewidth = 1) +
+  geom_point(size = 3) +
+  geom_point(data = cv.poly_df[which.min(cv.poly_df$CV_MSE), ], color = "firebrick", size = 4) +
+  scale_x_continuous(breaks = 1:10) +
+  labs(title = "Cross Validation MSE Across Polynomial Degrees (1–10)",
+       subtitle = "Red point marks minimum CV MSE at degree 10",
+       x = "Polynomial Degree",
+       y = "CV MSE") +
+  theme_minimal()
 ```
 
 ### Random Forest
@@ -238,6 +274,30 @@ toxic.rf
 Yhat <- predict(toxic.rf, newdata = test)
 
 mean((Yhat - test$toxicity)^2)
+```
+
+```{r}
+library(randomForest)
+set.seed(123)
+
+k <- 10
+folds <- sample(rep(1:k, length.out = nrow(train)))
+cv_mse <- numeric(k)
+
+for (i in 1:k) {
+  train_fold <- train[folds != i, ]
+  val_fold   <- train[folds == i, ]
+  
+  rf_fit <- randomForest(
+    toxicity ~ male + female + transgender + heterosexual + homosexual + bisexual,
+    data = train_fold
+  )
+  
+  preds <- predict(rf_fit, newdata = val_fold)
+  cv_mse[i] <- mean((val_fold$toxicity - preds)^2)
+}
+
+mean(cv_mse)
 ```
 
 ### Plot variable importance
