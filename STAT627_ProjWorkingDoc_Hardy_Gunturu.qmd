@@ -180,7 +180,7 @@ print(nonzero)
 
 for every toxicity score, there is a percentage that is female or male. it forms a square shape with a grid in the middle
 
-### Tests
+### Tests of hypotheses
 
 #### wilcoxon of significance of male and female observations on toxicity
 
@@ -203,6 +203,10 @@ sapply(groups, function(g) {
 #### ANOVA: differences in group means of nonzero values
 
 ```{r}
+library(car)
+
+leveneTest(toxicity ~ group, data = long_data)
+
 #pivot longer
 long_data <- toxic %>%
   select(rating, toxicity, male, female, transgender, heterosexual, homosexual, bisexual) %>%
@@ -213,10 +217,14 @@ long_data <- toxic %>%
   ) %>%
   filter(score > 0)
 
-#ANOVA and post-hoc test
-anova_fit <- aov(toxicity ~ group, data = long_data)
-summary(anova_fit)
-TukeyHSD(anova_fit)
+#welch ANOVA
+welchanova <- oneway.test(toxicity ~ group, data = long_data, var.equal = FALSE)
+welchanova
+
+# Standard ANOVA
+anova_model <- aov(toxicity ~ group, data = long_data)
+summary(anova_model)
+TukeyHSD(anova_model)
 ```
 
 #### Chi-square: demographic mentions to approval/rejection rating
@@ -235,7 +243,7 @@ approval_summary <- long_data %>%
   ) %>%
   arrange(approval_rate)
 
-print(approval_summary)
+approval_summary
 
 #chi-square 
 chi_res <- chisq.test(table(long_data$group, long_data$rating))

@@ -363,9 +363,9 @@ importance(toxic.rf) %>%
 
 ### Findings Notes
 
--   homosexual is the most important variable from the random tree and also has the largest mean of nonzero values
+- homosexual is the most important variable from the random tree and also has the largest mean of nonzero values
 
--   the nonzero female observations are signfiicantly different
+- the nonzero female observations are signfiicantly different
 
 ## Classification
 
