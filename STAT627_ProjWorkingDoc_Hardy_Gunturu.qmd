@@ -520,4 +520,14 @@ randomForest::importance(toxic.rf) %>%
 
 - **Random Forest:** The tuned Random Forest model (300 trees) was the most reliable approach overall and confirmed that "homosexual" was the strongest predictor of comment toxicity.
 
+**Limitations & Future Work**
+
+- **Linear model wasn't valid:** Standard linear regression didn't really work here because there were way too many zeros and the scores were stuck between 0 and 1, which messed up the basic model assumptions.
+
+- **Had to cut down the data:** We had to drop a bunch of NAs and remove extra variables just so the file would actually fit on GitHub. It worked best for our workflow, though it meant leaving some stuff out.
+
+- **Older data, still useful:** The data stops in 2017 when Civil Comments shut down (and nothing really replaced it), so it's a bit dated—but it's still super useful for figuring out how platforms can moderate comment sections better in the future.
+
+- **Next steps (intersectionality):** If we did this again, we'd keep more variables like race and gender together to look at intersectionality and see how toxicity hits people with multiple overlapping identities.
+
 ## Classification
