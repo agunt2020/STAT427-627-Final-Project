@@ -101,6 +101,8 @@ select(toxicity, obscene, sexual_explicit, identity_attack, threat) %>%
 print(toxic_scores)
 ```
 
+toxicity and identity attack have the highest mean and standard deviations. obscene, sexual_explicit, and threat have really high kurtosis because there are mostly 0s in this variable but high outliers (long tails)
+
 #### compare gender and sexuality percentages
 
 ```{r}
@@ -122,6 +124,8 @@ demographic_scores <- toxic %>%
 
 print(demographic_scores)
 ```
+
+female, male, and homosexual are most common
 
 ```{r}
 
@@ -178,7 +182,7 @@ for (i in variables) {
 print(nonzero)
 ```
 
-for every toxicity score, there is a percentage that is female or male. it forms a square shape with a grid in the middle
+many 0 observations—much more than nonzero
 
 ### Tests of hypotheses
 
@@ -199,6 +203,8 @@ sapply(groups, function(g) {
   wilcox.test(toxic$toxicity ~ (toxic[[g]] > 0), alternative = "less")$p.value
 })
 ```
+
+all demographics are associated with significantly increased toxicity (p\< 0.05)
 
 #### ANOVA: differences in group means of nonzero values
 
@@ -227,6 +233,8 @@ summary(anova_model)
 TukeyHSD(anova_model)
 ```
 
+not equal variance or normality–used welch's test to support anova results. both tests p\< 0.05. differences between transgender and bisexual, and male and female are insignificant (p \> 0.05).
+
 #### Chi-square: demographic mentions to approval/rejection rating
 
 ```{r}
@@ -252,7 +260,7 @@ chi_res <- chisq.test(table(long_data$group, long_data$rating))
 chi_res$stdres
 ```
 
-at least one of the groups has a significantly different approval/rejection rating. The significant pairs are homosexual-male, homosexual-heterosexual, female-male, and female-heterosexual. So this tells us that the approval rating is not significantly different for the other pairs not listed above.
+chi-square of at least one of the groups has a significantly different approval/rejection rating. The significant pairs are homosexual-male, homosexual-heterosexual, female-male, and female-heterosexual. So this tells us that the approval rating is not significantly different for the other pairs not listed above.
 
 ### Plot the means of each variable
 
@@ -286,6 +294,8 @@ ggplot(group_means, aes(x = reorder(Group, Mean_Toxicity), y = Mean_Toxicity, fi
 corrr::correlate(toxic, quiet = TRUE) |> 
   ggplot2::autoplot()
 ```
+
+no really high correlations
 
 ### Training/testing set
 
@@ -328,7 +338,7 @@ RMSE = standard deviation; weak predictive power. No multicollinearity
 plot(toxic.lm)
 ```
 
-*Based on these diagnostic plots, the linear regression model's assumptions are violated. The Residuals vs. Fitted plot shows distinct diagonal patterns rather than a random scatter due to the bounded \[0, 1\] scale of toxicity, the Q-Q plot deviates sharply from the diagonal line (confirming non-normal residuals), and the Scale-Location plot indicates heteroscedasticity (unequal variance). Because of these violations, OLS standard errors and p-values are less reliable.*
+Based on these diagnostic plots, the linear regression model's assumptions are violated. The Residuals vs. Fitted plot shows distinct diagonal patterns rather than a random scatter due to the bounded \[0, 1\] scale of toxicity, the Q-Q plot deviates sharply from the diagonal line (confirming non-normal residuals), and the Scale-Location plot indicates heteroscedasticity (unequal variance). Because of these violations, OLS standard errors and p-values are less reliable.
 
 ### Polynomial regression
 
@@ -379,6 +389,8 @@ cv_mse[which.min(cv_mse)]
 #RMSE
 sqrt(cv_mse[which.min(cv_mse)])
 ```
+
+better to use the degree of 3 because it is simpler and the test MSE is not changed much. adding the polynomial degree does not improve the model much more than the linear model
 
 #### Plot the polynomial degree prediction MSE
 
@@ -482,6 +494,8 @@ rfopt$prediction.error
 
 rfopt
 ```
+
+OOB MSE is 0.0441--slightly higher than the other models, but prefer this model because it predicts large data well and the polynomial model assumptions are still violated. optimal forest: 300 trees, mtry = 2, nodes = 5
 
 #### Plot variable importance
 
