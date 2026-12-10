@@ -10,16 +10,11 @@ editor: visual
 
 ```{r}
 library(tidyverse)
+library(psych)
 
 toxic <- read.csv("toxic.csv") %>%
   select(-X) %>%
   rename(homosexual = homosexual_gay_or_lesbian)
-
-ggplot(data = toxic, mapping = aes(x = toxicity)) +
-  geom_histogram()
-
-ggplot(data = toxic, mapping = aes(x = female)) +
-  geom_histogram()
 
 print(sum(toxic$female == 0, na.rm = TRUE))
 print(sum(toxic$male == 0, na.rm = TRUE))
@@ -45,6 +40,87 @@ ggplot(data = toxic, mapping = aes(x = toxicity, y = male)) +
 
 ggplot(data = toxic, mapping = aes(x = toxicity, y = female)) +
   geom_point()
+
+describe(toxic$toxicity)
+describe(toxic$obscene)
+describe(toxic$identity_attack)
+describe(toxic$sexual_explicit)
+describe(toxic$threat)
+
+######Boxplots#######
+
+ggplot(data = toxic, mapping = aes(x = rating, y = toxicity)) +
+  geom_boxplot(color = "darkslategray") +
+  theme_minimal() +
+  labs(title = "Boxplot of toxicity vs rating")
+
+ggplot(data = toxic, mapping = aes(x = rating, y = obscene)) +
+  geom_boxplot(color = "darkslategray") +
+  theme_minimal() +
+  labs(title = "Boxplot of obscenity vs rating")
+
+ggplot(data = toxic, mapping = aes(x = rating, y = sexual_explicit)) +
+  geom_boxplot(color = "darkslategray") +
+  theme_minimal() +
+  labs(title = "Boxplot of sexually explicit vs rating")
+
+ggplot(data = toxic, mapping = aes(x = rating, y = identity_attack)) +
+  geom_boxplot(color = "darkslategray") +
+  theme_minimal() +
+  labs(title = "Boxplot of identity attack vs rating")
+
+ggplot(data = toxic, mapping = aes(x = rating, y = threat)) +
+  geom_boxplot(color = "darkslategray") +
+  theme_minimal() +
+  labs(title = "Boxplot of threat vs rating")
+```
+
+Most of the toxic comments have to do with attacking the identity of the subjected person of said demographic rather than something having to do with threats or over-sexualization, and profane or obscene language is not very common. However, the comments that were approved seem similarly toxic as the ones that were rejected according to these plots.
+
+#### compare toxicity types
+
+```{r}
+library(moments)
+
+toxic_scores <- toxic %>%
+select(toxicity, obscene, sexual_explicit, identity_attack, threat) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Metric",
+    values_to = "Score"
+  ) %>%
+  group_by(Metric) %>%
+  summarise(
+    Mean = mean(Score, na.rm = TRUE),
+    SD = sd(Score, na.rm = TRUE),
+    Skewness = skewness(Score, na.rm = TRUE),
+    Kurtosis = kurtosis(Score, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+print(toxic_scores)
+```
+
+#### compare gender and sexuality percentages
+
+```{r}
+demographic_scores <- toxic %>%
+  select(female, male, homosexual, heterosexual, bisexual, transgender, ) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Metric",
+    values_to = "Score"
+  ) %>%
+  group_by(Metric) %>%
+  summarise(
+    Mean = mean(Score, na.rm = TRUE),
+    SD = sd(Score, na.rm = TRUE),
+    Skewness = skewness(Score, na.rm = TRUE),
+    Kurtosis = kurtosis(Score, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+print(demographic_scores)
 ```
 
 ```{r}
@@ -104,30 +180,34 @@ print(nonzero)
 
 for every toxicity score, there is a percentage that is female or male. it forms a square shape with a grid in the middle
 
-### tests of significance
+### Tests
+
+#### wilcoxon of significance of male and female observations on toxicity
 
 ```{r}
 set.seed(123)
+#tests for normality
 shapiro.test(sample(toxic$toxicity, 5000))
 
-#test significance of female != 0
 
-wilcox.test(toxicity ~ (female > 0), data = toxic)
+#wilcoxon tests of significance
+groups <- toxic %>%
+  select(-toxicity, - comment_text, - rating, -obscene, - threat, - sexual_explicit, - identity_attack) %>%
+  colnames()
 
-#test significance of male != 0
-wilcox.test(toxicity ~ (male > 0), data = toxic)
-
-##both are significant, used wilcox test because there are enough observations
+sapply(groups, function(g) {
+  wilcox.test(toxic$toxicity ~ (toxic[[g]] > 0), alternative = "less")$p.value
+})
 ```
 
-### ANOVA: differences in group means of nonzero values
+#### ANOVA: differences in group means of nonzero values
 
 ```{r}
 #pivot longer
 long_data <- toxic %>%
-  select(toxicity, male, female, transgender, heterosexual, homosexual, bisexual) %>%
+  select(rating, toxicity, male, female, transgender, heterosexual, homosexual, bisexual) %>%
   pivot_longer(
-    cols = -toxicity,
+    cols = -c(rating, toxicity),
     names_to = "group",
     values_to = "score"
   ) %>%
@@ -138,6 +218,33 @@ anova_fit <- aov(toxicity ~ group, data = long_data)
 summary(anova_fit)
 TukeyHSD(anova_fit)
 ```
+
+#### Chi-square: demographic mentions to approval/rejection rating
+
+```{r}
+head(long_data)
+
+approval_summary <- long_data %>%
+  group_by(group) %>%
+  summarise(
+    n = n(),
+    approved_count = sum(rating == "approved"),
+    approval_rate = mean(rating == "approved"),
+    mean_toxicity = mean(toxicity),
+    .groups = "drop"
+  ) %>%
+  arrange(approval_rate)
+
+print(approval_summary)
+
+#chi-square 
+chi_res <- chisq.test(table(long_data$group, long_data$rating))
+
+# Print standardized residuals for each group
+chi_res$stdres
+```
+
+at least one of the groups has a significantly different approval/rejection rating. The significant pairs are homosexual-male, homosexual-heterosexual, female-male, and female-heterosexual. So this tells us that the approval rating is not significantly different for the other pairs not listed above.
 
 ### Plot the means of each variable
 
@@ -308,7 +415,7 @@ toxic.rf
 
 #variable importance
 
-plot(toxic.rf)
+plot(toxic.rf, col = "darkslategray", lwd = 2)
 
 importance(toxic.rf)
 importance(toxic.rf)[order(importance(toxic.rf)[,1], decreasing = TRUE), ] |> round(0)
@@ -371,7 +478,7 @@ rfopt
 #### Plot variable importance
 
 ```{r}
-importance(toxic.rf) %>%
+randomForest::importance(toxic.rf) %>%
   as.data.frame() %>%
   rownames_to_column("Variable") %>%
   ggplot(aes(x = reorder(Variable, IncNodePurity), y = IncNodePurity)) +
@@ -387,10 +494,30 @@ importance(toxic.rf) %>%
 
 ### Findings Notes
 
-- homosexual is the most important variable from the random tree and also has the largest mean of nonzero values
+**Exploratory Data Analysis (EDA)**
 
-- the nonzero female and male observations are signfiicantly different
+- Most comments had a toxicity score of 0, meaning the data is heavily skewed toward non-toxic comments.
 
-- the anova test: significant difference between all group means of observations greater than 0 except for between male and female groups and between transgender and bisexual groups
+- Toxic comments targeting these groups are mostly personal attacks on someone's identity rather than sexually explicit comments or violent threats.
+
+- Comments mentioning "homosexual" had the highest average toxicity, while "female" and "male" had the lowest—though mentioning any of the six groups raised toxicity above the overall average.
+
+- Even when comments received high toxicity scores, many of them were still approved by moderators.
+
+**Hypothesis Testing**
+
+- Mentioning any gender or sexuality in a comment significantly increases its toxicity compared to comments that do not mention them.
+
+- Almost all demographic groups had significantly different average toxicity levels from one another, except for "transgender vs. bisexual" and "male vs. female."
+
+- Comment approval rates were significantly different across groups: comments mentioning "female" and "homosexual" were approved much less often than average, while comments mentioning "male" and "heterosexual" were approved much more often—even though "female" had the lowest average toxicity.
+
+**Predictive Modeling**
+
+- **Linear Regression:** All predictors were statistically significant with no overlap issues (VIF around 1.1), and "homosexual" had the strongest positive effect on toxicity—but the model only explained about 2.7% of the variation and failed basic statistical checks, making it unreliable.
+
+- **Polynomial Regression:** Tuning settled at degree 3 (elbow point), but adding curved terms barely improved prediction error (`RMSE = 0.2085` vs. `0.2086` for the linear model).
+
+- **Random Forest:** The tuned Random Forest model (300 trees) was the most reliable approach overall and confirmed that "homosexual" was the strongest predictor of comment toxicity.
 
 ## Classification
