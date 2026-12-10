@@ -539,3 +539,143 @@ randomForest::importance(toxic.rf) %>%
 - **Next steps (intersectionality):** If we did this again, we'd keep more variables like race and gender together to look at intersectionality and see how toxicity hits people with multiple overlapping identities.
 
 ## Classification
+## Classification
+### KNN
+{r}
+toxic$toxicity_class <- factor(ifelse(toxic$toxicity >= 0.5, "Toxic", "Benign"))
+
+{r}
+library(class)
+set.seed(123)
+n = nrow(toxic)
+Z <- sample(n,0.8*n)
+toxicity_train <-  toxic[Z,]
+toxicity_test <-  toxic[-Z,]
+
+x_train <- scale(toxicity_train[, c("male","female","transgender","heterosexual","homosexual","bisexual")])
+x_test  <- scale(toxicity_test[, c("male","female","transgender","heterosexual","homosexual","bisexual")],
+                 center = attr(x_train, "scaled:center"),
+                 scale  = attr(x_train, "scaled:scale"))
+
+y_train <- toxicity_train$toxicity_class
+y_test <- toxicity_test$toxicity_class
+
+{r}
+toxicity_knn_pred <- FNN::knn(train = x_train, test = x_test, cl = y_train, k = 11)
+table(y_test, toxicity_knn_pred)
+
+Confusion matrix creation method and interpretation: In the process of creating the confusion matrix for the KNN classifier, I kept running into issues where class::knn() kept returning an error where there were too many ties in knn when classifying toxicity among comments involving male, female, heterosexual, homosexual, and bisexual. This is because since gender-specific comments are relatively rare in this dataset. For a test point in that group, many training points sit at the same distance, and the class packages identifies the maximum number of ties allowed to be 1000. Therefore, I switched to using FNN::knn(), which has the same interface but no such cap.
+
+Turning to the confusion matrix, we can see there is a very high number of true positives, as 46159 harmless comments are correctly identified as being harmless. However, it did relatively poorly on correctly classifying genuinely toxic comments (with only 139 comments being correctly classified as toxic. Overall, this confusion matrix reveals that the model tends to classify comments are more benign rather than toxic.
+
+## Finding optimal classification rate and K-value
+{r}
+max_k <- 11
+class_rate <- vector(mode = "numeric", length = max_k) # <1.>
+for (K in 1:max_k) {
+knn_predict = FNN::knn(x_train, x_test, y_train, K)
+class_rate[[K]] = mean(y_test == knn_predict) 
+}
+
+{r}
+class_rate |> round(3)
+max(class_rate)
+which.max(class_rate)
+
+According to this the maximum classification rate was 0.8917 (89.17%) at k=10, so I'll run the model again using k=10. 
+
+{r}
+toxicity_knn_prediction <-  FNN::knn(train = x_train, test = x_test, cl = y_train, k = 10)
+
+table(y_test, toxicity_knn_prediction) 
+
+New confusion matrix interpretation: With this new confusion matrix, there is only a slight increase in the amount of correctly classified benign statements (46183 benign statements classified correctly compared to 46159 from earlier). There is also a decrease in the true negative rate (137 toxic statements classified correctly compared to 139). However, this new confusion matrix is consistent in that most of the predictions are benign. 
+
+## Plotting K-values and classification rates
+{r}
+plot(seq(1:max_k), class_rate)
+
+With this plot, we can see a sharp increase in classification rate from 87% to 89% from k=1 to k=2. It dips slightly at k=3 and k=5, but starts stabilizing around 89% after k=6. The highest classification rate remains k=10. 
+
+### Classification Tree
+{r}
+library(tree)
+
+toxic$toxicity_class <- factor(ifelse(toxic$toxicity >= 0.5, "Toxic", "Benign"))
+
+set.seed(123)
+Z <- sample(nrow(toxic), 0.8 * nrow(toxic))
+train <- toxic[Z, ]
+test  <- toxic[-Z, ]
+
+toxic_tree <- tree(toxicity_class ~ male + female + transgender +
+                   heterosexual + homosexual + bisexual,
+                   data = train,
+                   control = tree.control(nobs = nrow(train), mindev = 0.001))
+summary(toxic_tree)
+plot(toxic_tree); text(toxic_tree, pretty = 0)
+
+pred <- predict(toxic_tree, newdata = test, type = "class")
+table(test$toxicity_class, pred)
+mean(pred == test$toxicity_class)
+
+Resulting tree interpretation: According to this classification tree, the model classified most comments as benign. This is consistent with what we see in the KNN predictor, with most predictions being benign. However, this classification tree is not useful and probably not indicative of the overall comments on LGBT people, especially because of the sparse comments about that group that are present in this dataset. 
+
+### SVM
+Using ggplot function to visualize class boundaries for different variables
+
+{r}
+ggplot(toxic, aes(x = toxicity, y = male, color = toxicity_class)) +
+geom_point()
+
+{r}
+ggplot(toxic, aes(x = toxicity, y = female, color = toxicity_class)) +
+geom_point()
+
+{r}
+ggplot(toxic, aes(x = toxicity, y = homosexual, color = toxicity_class)) +
+geom_point()
+
+{r}
+ggplot(toxic, aes(x = toxicity, y = bisexual, color = toxicity_class)) +
+geom_point()
+
+Plots interpretations: According to these plots, the benign and toxic classes are very evenly split with no overlap across all variables. This suggests a very binary classification with almost no gray areas. 
+
+Creating SVM classification plot (unbalanced)
+{r}
+library(e1071)
+
+set.seed(123)
+svm_sample <- toxicity_train[sample(nrow(toxicity_train), 2000), ]
+
+svm_fit <- svm(toxicity_class ~ homosexual + male,
+               data   = svm_sample,
+               kernel = "linear",
+               cost   = 1,
+               scale  = TRUE)
+
+plot(svm_fit, svm_sample, male ~ homosexual,
+     fill = TRUE, grid = 100)
+
+summary(svm_fit)
+table(svm_sample$toxicity_class)
+
+Interpretation: While using a linear boundary for the SVM classification plot, this graph is very uninformative since it classifies almost all comments as benign (yellow region), and there is no deep red toxic region. To force some more information, I will try to balance the classes. 
+
+Creating another SVM classification plot (forced balance)
+benign <- toxicity_train[toxicity_train$toxicity_class == "Benign", ]
+toxic <- toxicity_train[toxicity_train$toxicity_class == "Toxic", ]
+svm_sample <- rbind(benign[sample(nrow(benign), 1000), ],
+                    toxic[sample(nrow(toxic), 1000), ])
+
+svm_fit <- svm(toxicity_class ~ homosexual + male,
+               data   = svm_sample,
+               kernel = "linear",
+               cost   = 1,
+               scale  = TRUE)
+
+plot(svm_fit, svm_sample, male ~ homosexual,
+     fill = TRUE, grid = 100)
+
+Interpretation: This graph didn't improve from the last graph because now a majority of the comments are classified as toxic. Since toxic comments are very rare in the original dataset, forcing a 50/50 balance makes the model more likely to over-predict. Therefore, a big limitation in this dataset is not only that comments regarding LGBT individuals are sparse, there are a dispproportionate amount of predicted benign comments, which makes it difficult to interpret this graph as reflecting real-world online comments against LGBT individuals. 
